@@ -24,7 +24,8 @@ pub fn run(
     let original = std::fs::read(exe).with_context(|| format!("reading {}", exe.display()))?;
     let prepared = larp_loader::prepare(&original)?;
     let hash = prepared.original_hash.to_hex();
-    match larp_game::identify(&hash) {
+    let build = larp_game::identify(&hash);
+    match build {
         Some(build) => println!("build          {} ({hash})", build.label),
         None => println!("build          unknown ({hash})"),
     }
@@ -161,6 +162,7 @@ pub fn run(
     // Mouse and keyboard (`LARP_MNK=1`): the mouse camera hook, before the title runs.
     // SAFETY: the mapped title image; no title thread runs yet.
     unsafe { larp_hle::mousehook::install(image.base()) };
+    key_prompts(&image, build);
     let late = LateDlls {
         host: resolver.host.clone(),
         title_dir: title_dir.to_owned(),
@@ -417,5 +419,46 @@ impl LoaderLock {
             self.free.notify_one();
         }
         result
+    }
+}
+
+/// Button prompts as keyboard keys (ported from Darner): the title's Xbox button
+/// pictures are redrawn as the keys `bindings.ini` binds to each control.
+/// `LARP_PROMPTS=auto` (default): keys when mouse and keyboard is on (`LARP_MNK=1`),
+/// the Xbox pictures otherwise; `keys` or `xbox` force one. Chosen once at the start.
+fn key_prompts(image: &larp_loader::LoadedImage, build: Option<&larp_game::KnownBuild>) {
+    use larp_game::prompts::Style;
+    use larp_hle::modules::gameinput::mnk;
+    let asked = std::env::var("LARP_PROMPTS").unwrap_or_default().trim().to_ascii_lowercase();
+    let keys = match asked.as_str() {
+        "xbox" | "pad" | "controller" => false,
+        "keys" | "keyboard" | "keycaps" | "kb" => true,
+        _ => mnk::enabled(),
+    };
+    if !keys {
+        println!("prompts        Xbox buttons (the title's own)");
+        return;
+    }
+    let Some(build) = build else {
+        println!("prompts        Xbox buttons: keyboard keys need a known build");
+        return;
+    };
+    // The keys `bindings.ini` binds, read once here: a key bound while playing shows
+    // after the next start. Without mouse and keyboard: the stand-in pad's keys.
+    if let Some(bound) = mnk::prompt_keys() {
+        larp_game::prompts::use_bound_keys(bound);
+    }
+    larp_game::prompts::use_printed_letters(mnk::printed_letters());
+    // SAFETY: the original executable's hash matched this build; the mapped image is
+    // bound and no title thread runs yet.
+    match unsafe { larp_game::prompts::hook::install(image, build.key_prompts, Style::KeyCaps) } {
+        Ok(()) => {
+            println!("prompts        keyboard keys: hook placed");
+            tracing::info!("mouse and keyboard: button prompts show keyboard keys");
+        }
+        Err(refused) => {
+            println!("prompts        Xbox buttons: {refused}");
+            tracing::warn!(%refused, "mouse and keyboard: keyboard prompts refused");
+        }
     }
 }

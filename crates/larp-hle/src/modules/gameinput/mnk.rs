@@ -35,6 +35,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering}
 use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::Instant;
 
+use larp_core::pad::{PadControl, letter_in_layout};
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
 use windows_sys::Win32::UI::WindowsAndMessaging as wm;
@@ -380,6 +381,77 @@ static BINDINGS: LazyLock<Bindings> = LazyLock::new(|| {
         }
     }
 });
+
+/// The keys bound to each gamepad control, first choice first, for the keyboard
+/// prompts (`larp_game::prompts::use_bound_keys`); `None` while mouse and keyboard
+/// is off. The right stick is the mouse, so a look way without a key has none.
+/// Ported from Darner (`mnk::prompt_keys`).
+pub fn prompt_keys() -> Option<Vec<(PadControl, Vec<u8>)>> {
+    enabled().then(|| bound_controls(&BINDINGS))
+}
+
+/// [`prompt_keys`] for one set of bindings.
+fn bound_controls(b: &Bindings) -> Vec<(PadControl, Vec<u8>)> {
+    const BUTTON_CONTROLS: [(u32, PadControl); 14] = [
+        (A, PadControl::A),
+        (B, PadControl::B),
+        (X, PadControl::X),
+        (Y, PadControl::Y),
+        (LEFT_SHOULDER, PadControl::LeftShoulder),
+        (RIGHT_SHOULDER, PadControl::RightShoulder),
+        (LEFT_STICK, PadControl::LeftStick),
+        (RIGHT_STICK, PadControl::RightStick),
+        (MENU, PadControl::Menu),
+        (VIEW, PadControl::View),
+        (UP, PadControl::Up),
+        (DOWN, PadControl::Down),
+        (LEFT, PadControl::Left),
+        (RIGHT, PadControl::Right),
+    ];
+    // In `AXES`' order.
+    const AXIS_CONTROLS: [PadControl; 10] = [
+        PadControl::LeftTrigger,
+        PadControl::RightTrigger,
+        PadControl::LeftStickLeft,
+        PadControl::LeftStickRight,
+        PadControl::LeftStickDown,
+        PadControl::LeftStickUp,
+        PadControl::RightStickLeft,
+        PadControl::RightStickRight,
+        PadControl::RightStickDown,
+        PadControl::RightStickUp,
+    ];
+    let buttons = BUTTON_CONTROLS.iter().map(|&(bit, control)| {
+        let keys = b
+            .buttons
+            .iter()
+            .filter(|&&(_, on)| on == bit)
+            .map(|&(key, _)| key);
+        (control, keys.collect())
+    });
+    let axes = AXIS_CONTROLS
+        .iter()
+        .zip(&b.axes)
+        .enumerate()
+        .filter(|(i, (_, keys))| *i < 6 || !keys.is_empty())
+        .map(|(_, (&control, keys))| (control, keys.clone()));
+    buttons.chain(axes).collect()
+}
+
+/// For the keyboard prompts: the letter the player's layout prints where the US
+/// layout has each of A to Z (Z for W on AZERTY). From Darner.
+pub fn printed_letters() -> [u8; 26] {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyboardLayout, MAPVK_VSC_TO_VK, MapVirtualKeyExW,
+    };
+    // SAFETY: plain queries of the calling thread's layout; no pointers.
+    let layout = unsafe { GetKeyboardLayout(0) };
+    std::array::from_fn(|i| {
+        letter_in_layout(b'A' + i as u8, |scan| unsafe {
+            MapVirtualKeyExW(scan, MAPVK_VSC_TO_VK, layout)
+        })
+    })
+}
 
 /// The pad from `bindings.ini` alone (`LARP_BINDINGS_ONLY=1`). Driving, MoveUp
 /// and MoveDown also press the right and left triggers.

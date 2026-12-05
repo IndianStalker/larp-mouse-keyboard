@@ -1,3 +1,11 @@
+# larp with mouse and keyboard
+
+**This version adds native 1:1 mouse aiming and keyboard key prompts** (Darner's code, ported to larp).
+Switch it on with `LARP_MNK=1`. Everything about it, and how to build it: **[MOUSE-KEYBOARD.md](MOUSE-KEYBOARD.md)**.
+The larp source underneath is the original `1c2a608` (GPL-3.0-or-later); the original description follows.
+
+---
+
 # larp
 
 A modified version of [VIctory](https://github.com/Marvisak/VIctory), a

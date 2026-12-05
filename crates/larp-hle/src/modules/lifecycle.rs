@@ -160,6 +160,56 @@ fn hook(hwnd: HWND) {
         wm::SetPropW(hwnd, TITLE_PROC, title as *mut c_void);
         wm::SetWindowLongPtrW(hwnd, wm::GWLP_WNDPROC, window_proc as *const () as isize);
     }
+    super::gameinput::mnk::register_raw_mouse(hwnd);
+}
+
+/// Mouse and keyboard's share of the window's messages
+/// (`super::gameinput::mnk`): `Some` answers the message, the title does not see it.
+fn mouse_and_keyboard(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
+    use super::gameinput::mnk;
+    if !mnk::enabled() {
+        return None;
+    }
+    match message {
+        wm::WM_INPUT if mnk::mouse_captured() => {
+            mnk::on_raw_input(lparam);
+            return Some(0);
+        }
+        wm::WM_SETCURSOR if mnk::native_mouse_enabled() && (lparam & 0xffff) == wm::HTCLIENT as isize => {
+            // SAFETY: plain cursor calls on the window's thread.
+            unsafe {
+                wm::SetCursor(if mnk::mouse_captured() {
+                    std::ptr::null_mut()
+                } else {
+                    wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW)
+                });
+            }
+            return Some(1);
+        }
+        wm::WM_LBUTTONDOWN | wm::WM_LBUTTONUP | wm::WM_RBUTTONDOWN | wm::WM_RBUTTONUP | wm::WM_MBUTTONDOWN
+        | wm::WM_MBUTTONUP => {
+            if mnk::on_button(message) {
+                return Some(0);
+            }
+        }
+        wm::WM_KILLFOCUS | wm::WM_NCDESTROY => mnk::on_focus_lost(),
+        wm::WM_MOVE | wm::WM_SIZE => mnk::refresh_cursor_clip(hwnd),
+        wm::WM_KEYDOWN if (lparam & (1 << 30)) == 0 => match wparam as u32 {
+            mnk::VK_TOGGLE => {
+                mnk::toggle_capture();
+                return Some(0);
+            }
+            mnk::VK_SENS_DOWN if mnk::native_mouse_enabled() => {
+                mnk::adjust_mouse_sensitivity(1.0 / 1.15);
+            }
+            mnk::VK_SENS_UP if mnk::native_mouse_enabled() => {
+                mnk::adjust_mouse_sensitivity(1.15);
+            }
+            _ => {}
+        },
+        _ => {}
+    }
+    None
 }
 
 extern "system" fn window_proc(
@@ -188,6 +238,9 @@ extern "system" fn window_proc(
     // monitor, or goes back.
     if larp_gpu::alt_enter(hwnd, message, wparam, lparam) {
         return 0;
+    }
+    if let Some(answer) = mouse_and_keyboard(hwnd, message, wparam, lparam) {
+        return answer;
     }
     // SAFETY: the procedure `hook` stored, called the way the system would.
     unsafe {

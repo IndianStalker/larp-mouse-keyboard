@@ -13,6 +13,7 @@
 
 mod host;
 pub mod modules;
+pub mod mousehook;
 mod registry;
 pub mod rainrange;
 pub mod runtime;

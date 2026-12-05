@@ -563,6 +563,17 @@ static SWALLOWED: AtomicU32 = AtomicU32::new(0);
 static BLEND_LATCH: Mutex<(usize, u64, i32, i32)> = Mutex::new((0, 0, 0, 0));
 /// The weapon wheel's stick, from the mouse, and whether the wheel was open.
 static WHEEL: Mutex<(f32, f32, bool)> = Mutex::new((0.0, 0.0, false));
+/// Right mouse has been held since the wheel opened in the driver seat.
+static WHEEL_HOLD_LATCH: AtomicBool = AtomicBool::new(false);
+static WHEEL_HOLD: LazyLock<bool> = LazyLock::new(|| !var_is("LARP_WHEEL_HOLD", "0"));
+
+/// Whether LB is still to be held for the wheel: set once the wheel is open
+/// with right mouse down, cleared when the button comes up.
+fn wheel_hold_step(rmb: bool, wheel_open: bool) -> bool {
+    let latch = rmb && (wheel_open || WHEEL_HOLD_LATCH.load(Ordering::Relaxed));
+    WHEEL_HOLD_LATCH.store(latch, Ordering::Relaxed);
+    latch
+}
 
 pub fn mouse_captured() -> bool {
     CAPTURED.load(Ordering::Relaxed)
@@ -809,15 +820,19 @@ fn mouse_pad(seat: VehicleSeat) -> PadState {
         pad.buttons |= RIGHT_STICK;
     }
     if seat == VehicleSeat::Driver {
-        if !wheel {
-            if rmb {
-                pad.buttons |= LEFT_SHOULDER;
-            }
-            if lmb {
-                pad.buttons |= RIGHT_SHOULDER;
-            }
+        // Right mouse held until the wheel opens keeps LB held (Darner's
+        // `DARNER_WHEEL_HOLD`, on here by default): dropping LB once the wheel
+        // was open closed it, and the still-held button opened it again, in a
+        // loop. `LARP_WHEEL_HOLD=0`: as before.
+        let hold = *WHEEL_HOLD && wheel_hold_step(rmb, wheel);
+        if rmb && (!wheel || hold) {
+            pad.buttons |= LEFT_SHOULDER;
+        }
+        if lmb && !wheel {
+            pad.buttons |= RIGHT_SHOULDER;
         }
     } else {
+        WHEEL_HOLD_LATCH.store(false, Ordering::Relaxed);
         pad.left_trigger = if rmb { 1.0 } else { 0.0 };
         pad.right_trigger = if lmb { 1.0 } else { 0.0 };
     }
@@ -869,6 +884,14 @@ mod tests {
                 ..Default::default()
             })
             .collect()
+    }
+
+    #[test]
+    fn the_wheel_stays_open_while_right_mouse_is_held() {
+        // (right mouse, wheel open) poll by poll -> LB still held for the wheel
+        let polls = [(true, false), (true, true), (true, false), (true, true), (false, true), (false, false)];
+        let held: Vec<bool> = polls.iter().map(|&(rmb, open)| wheel_hold_step(rmb, open)).collect();
+        assert_eq!(held, [false, true, true, true, false, false]);
     }
 
     #[test]

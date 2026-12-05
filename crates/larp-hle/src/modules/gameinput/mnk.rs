@@ -26,9 +26,11 @@
 //! - the weapon wheel: while it is open the mouse pushes the right stick
 //!   toward where it moves (`LARP_WHEEL_SENS`, default 0.008).
 //!
-//! Left out from Darner: the world map's mouse cursor and drag, mouse hover
-//! and clicks in the title's menus, mouse wheel bindings, the vehicle camera
-//! auto-center bypass and the F1 settings rows. The keyboard keeps pressing
+//! The world map's mouse (cursor, click, drag, wheel zoom) is `crate::mapmouse`.
+//!
+//! Left out from Darner: mouse hover and clicks in the title's menus, mouse
+//! wheel bindings, the vehicle camera auto-center bypass and the F1 settings
+//! rows. The keyboard keeps pressing
 //! the pad when a host pad is in use as well.
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
@@ -825,16 +827,30 @@ fn mouse_pad(seat: VehicleSeat) -> PadState {
 /// One poll's stand-in pad from the keys and the mouse; also takes the mouse
 /// or lets it go for what is on the screen.
 pub(super) fn pad(keys: &[KeyState]) -> PadState {
-    let in_menu = mousehook::is_menu_or_paused() || crate::settings::is_open();
+    let on_map = crate::mapmouse::is_map_active();
+    let in_menu = mousehook::is_menu_or_paused() || crate::settings::is_open() || on_map;
     apply_capture(USER_WANTS.load(Ordering::Relaxed) && focused() && !in_menu);
     let seat = mousehook::vehicle_seat();
     let k = stand_in_pad(keys, seat);
     let m = mouse_pad(seat);
+    // The map's clicks (`crate::mapmouse`): pulses of A, B, X, LB, RB, and the triggers.
+    let map = crate::mapmouse::pad();
+    let map_buttons = [
+        (map.a, A),
+        (map.b, B),
+        (map.x, X),
+        (map.left_shoulder, LEFT_SHOULDER),
+        (map.right_shoulder, RIGHT_SHOULDER),
+    ]
+    .iter()
+    .filter(|(on, _)| *on)
+    .fold(0, |acc, (_, bit)| acc | bit);
+    let trigger = |on: bool| if on { 1.0 } else { 0.0 };
     let further = |a: f32, b: f32| if b.abs() > a.abs() { b } else { a };
     PadState {
-        buttons: k.buttons | m.buttons,
-        left_trigger: further(k.left_trigger, m.left_trigger),
-        right_trigger: further(k.right_trigger, m.right_trigger),
+        buttons: k.buttons | m.buttons | map_buttons,
+        left_trigger: further(further(k.left_trigger, m.left_trigger), trigger(map.left_trigger)),
+        right_trigger: further(further(k.right_trigger, m.right_trigger), trigger(map.right_trigger)),
         left_x: k.left_x,
         left_y: k.left_y,
         right_x: further(k.right_x, m.right_x),

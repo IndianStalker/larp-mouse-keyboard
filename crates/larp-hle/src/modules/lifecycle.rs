@@ -191,8 +191,15 @@ fn mouse_and_keyboard(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) 
             if mnk::on_button(message) {
                 return Some(0);
             }
+            crate::mapmouse::on_message(hwnd, message, wparam, lparam);
         }
-        wm::WM_KILLFOCUS | wm::WM_NCDESTROY => mnk::on_focus_lost(),
+        wm::WM_MOUSEMOVE | wm::WM_MOUSEWHEEL | wm::WM_XBUTTONDOWN => {
+            crate::mapmouse::on_message(hwnd, message, wparam, lparam);
+        }
+        wm::WM_KILLFOCUS | wm::WM_NCDESTROY => {
+            mnk::on_focus_lost();
+            crate::mapmouse::on_focus_lost();
+        }
         wm::WM_MOVE | wm::WM_SIZE => mnk::refresh_cursor_clip(hwnd),
         wm::WM_KEYDOWN if (lparam & (1 << 30)) == 0 => match wparam as u32 {
             mnk::VK_TOGGLE => {

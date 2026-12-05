@@ -12,6 +12,7 @@
 //! then the host if [`HostPolicy`] allows that DLL, then `Missing`.
 
 mod host;
+pub mod mapmouse;
 pub mod modules;
 pub mod mousehook;
 mod registry;

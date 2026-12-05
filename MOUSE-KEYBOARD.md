@@ -121,9 +121,24 @@ The same change as one patch for other trees: `git diff 05f798a HEAD -- crates a
   go correctly on the pause menu and modal screens; seat changes logged).
 - **Key prompts not yet verified in play** (build and tests only).
 
+## The world map (v3)
+
+`crates/larp-hle/src/mapmouse.rs`, ported from Darner. While the map is open the mouse is free and:
+
+- the map's cursor follows the mouse;
+- a left click (no drag) presses A: a waypoint where the cursor is, or the blip under it;
+- left or middle drag pans the map under the cursor;
+- the wheel zooms around the cursor (in a building's map, wheel down goes back out);
+- middle click = X, right click = B (back), side buttons = LB / RB.
+
+It hooks the map's input handler (update, bind, unbind, destructor), the call that fetches its
+camera (where the cursor, drag and zoom are applied, on the game's own map thread) and the call
+that centres its cursor. Every hook checks the game's bytes first (build 1.0.2.1 only).
+Switches: `LARP_MAP_MOUSE=0` (off), `LARP_MAP_DRAG_SENS` (default 2.5), `LARP_MAP_DRAG_INVERT=1`,
+`LARP_WHEEL_SCROLL_INVERT=1`. **Not yet verified in play** (build and tests only).
+
 ## Left out (not ported from Darner)
 
-- The world map's mouse cursor and drag.
 - Mouse hover and clicks in the game's own menus (keys work there: Enter, Esc, the arrows).
 - Mouse-wheel bindings.
 - Darner's bypass of the vehicle camera's auto-centring (the game's own behaviour stays).

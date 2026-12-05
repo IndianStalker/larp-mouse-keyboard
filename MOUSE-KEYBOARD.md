@@ -89,7 +89,7 @@ Every address is checked first:
 
 ## How to build
 
-This branch is the original larp source (`1c2a608`, as on `stock-original`) plus two commits.
+This repository is the original larp source (`1c2a608`, first commit) plus the mouse and keyboard commits.
 Build it as usual (Rust 1.98.1, Visual Studio 2022 C++ tools, the Windows SDK's dxc):
 
 ```
@@ -104,7 +104,7 @@ $env:LARP_MNK = '1'
 # optional: $env:LARP_MNK_BINDINGS = '<path to a Darner bindings.ini>'
 ```
 
-The same change as one patch for other trees: `git diff 85b5b41 HEAD -- crates apps Cargo.lock`.
+The same change as one patch for other trees: `git diff 05f798a HEAD -- crates apps Cargo.lock`.
 
 ## Tested so far
 
